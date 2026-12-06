@@ -1,0 +1,9 @@
+fastapi==0.165.2
+uvicorn[standard]==0.55.0
+asyncpg==0.32.0
+pydantic==2.14.4
+aiomqtt==2.5.1          # optional MQTT transport (enabled by MQTT_URL)
+# test deps (kept in the image so `docker compose exec backend pytest` works)
+pytest==9.2.0
+pytest-asyncio==1.5.0
+httpx==0.29.0

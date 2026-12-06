@@ -1,0 +1,678 @@
+{
+  "info": {
+    "name": "Factory Floor Traffic & Bay Interlock API",
+    "description": "Generated from requests.http by backend/scripts/export_docs.py. Interactive docs: {{base}}/docs. MQTT topics: README.md, section 'MQTT Transport'.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base",
+      "value": "http://localhost:8000"
+    },
+    {
+      "key": "jid",
+      "value": "A"
+    }
+  ],
+  "item": [
+    {
+      "name": "Health: DB reachable + every junction worker running (200 / 503)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base}}/api/health",
+          "host": [
+            "{{base}}"
+          ],
+          "path": [
+            "api",
+            "health"
+          ],
+          "query": []
+        },
+        "description": "Health: DB reachable + every junction worker running (200 / 503)"
+      }
+    },
+    {
+      "name": "List junctions (summary)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base}}/api/junctions",
+          "host": [
+            "{{base}}"
+          ],
+          "path": [
+            "api",
+            "junctions"
+          ],
+          "query": []
+        },
+        "description": "List junctions (summary)"
+      }
+    },
+    {
+      "name": "Full state of one junction (desired vs actual, queues, pending command, simulator)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base}}/api/junctions/{{jid}}",
+          "host": [
+            "{{base}}"
+          ],
+          "path": [
+            "api",
+            "junctions",
+            "{{jid}}"
+          ],
+          "query": []
+        },
+        "description": "Full state of one junction (desired vs actual, queues, pending command, simulator)"
+      }
+    },
+    {
+      "name": "Create a junction (201 / 400 invalid config / 409 id exists)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base}}/api/junctions",
+          "host": [
+            "{{base}}"
+          ],
+          "path": [
+            "api",
+            "junctions"
+          ],
+          "query": []
+        },
+        "description": "Create a junction (201 / 400 invalid config / 409 id exists)\nOnly phase_groups is required; omitted timings use the defaults (yellow 5s, all-red 2s, ...)",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"id\": \"B\",\n  \"name\": \"Bay 2 crossing\",\n  \"config\": {\n    \"phase_groups\": { \"MAIN\": [\"NORTH\", \"SOUTH\"], \"SIDE\": [\"EAST\"] },\n    \"min_green_s\": 15\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Telemetry: vehicle arrived (202 accepted / 200 duplicate / 202 stale_ignored / 409 EVENT_ID_CONFLICT)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base}}/api/telemetry/events",
+          "host": [
+            "{{base}}"
+          ],
+          "path": [
+            "api",
+            "telemetry",
+            "events"
+          ],
+          "query": []
+        },
+        "description": "Telemetry: vehicle arrived (202 accepted / 200 duplicate / 202 stale_ignored / 409 EVENT_ID_CONFLICT)\nSend it twice: the second answer is 200 \"duplicate\" and nothing changes.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"event_id\": \"evt-0001\",\n  \"junction_id\": \"{{jid}}\",\n  \"direction\": \"NORTH\",\n  \"event_type\": \"VEHICLE_ARRIVED\",\n  \"vehicle_id\": \"FL-12\",\n  \"vehicle_type\": \"FORKLIFT\",\n  \"sequence_no\": 1,\n  \"timestamp\": \"2026-12-06T10:00:00Z\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Telemetry: the same vehicle clears (higher sequence_no)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base}}/api/telemetry/events",
+          "host": [
+            "{{base}}"
+          ],
+          "path": [
+            "api",
+            "telemetry",
+            "events"
+          ],
+          "query": []
+        },
+        "description": "Telemetry: the same vehicle clears (higher sequence_no)",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"event_id\": \"evt-0002\",\n  \"junction_id\": \"{{jid}}\",\n  \"direction\": \"NORTH\",\n  \"event_type\": \"VEHICLE_CLEARED\",\n  \"vehicle_id\": \"FL-12\",\n  \"vehicle_type\": \"FORKLIFT\",\n  \"sequence_no\": 2,\n  \"timestamp\": \"2026-12-06T10:00:20Z\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Telemetry: emergency vehicle -> preemption (EMERGENCY mode, safe sequence still applies)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base}}/api/telemetry/events",
+          "host": [
+            "{{base}}"
+          ],
+          "path": [
+            "api",
+            "telemetry",
+            "events"
+          ],
+          "query": []
+        },
+        "description": "Telemetry: emergency vehicle -> preemption (EMERGENCY mode, safe sequence still applies)",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"event_id\": \"evt-0003\",\n  \"junction_id\": \"{{jid}}\",\n  \"direction\": \"EAST\",\n  \"event_type\": \"VEHICLE_ARRIVED\",\n  \"vehicle_id\": \"AMB-1\",\n  \"vehicle_type\": \"EMERGENCY\",\n  \"sequence_no\": 1,\n  \"timestamp\": \"2026-12-06T10:01:00Z\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Operator: manual green (202 accepted / 202 extended / 200 duplicate / 409 TRANSITION_IN_PROGRESS,",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base}}/api/junctions/{{jid}}/commands",
+          "host": [
+            "{{base}}"
+          ],
+          "path": [
+            "api",
+            "junctions",
+            "{{jid}}",
+            "commands"
+          ],
+          "query": []
+        },
+        "description": "Operator: manual green (202 accepted / 202 extended / 200 duplicate / 409 TRANSITION_IN_PROGRESS,\nEMERGENCY_ACTIVE, SAFE_MODE_ACTIVE, IDEMPOTENCY_KEY_REUSED)",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"command\": \"MANUAL_GREEN_REQUEST\",\n  \"direction\": \"EAST\",\n  \"operator_id\": \"op-7\",\n  \"duration_s\": 60,\n  \"request_id\": \"req-0001\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Operator: back to automatic (202; 200 noop if not in MANUAL)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base}}/api/junctions/{{jid}}/commands",
+          "host": [
+            "{{base}}"
+          ],
+          "path": [
+            "api",
+            "junctions",
+            "{{jid}}",
+            "commands"
+          ],
+          "query": []
+        },
+        "description": "Operator: back to automatic (202; 200 noop if not in MANUAL)",
+        "body": {
+          "mode": "raw",
+          "raw": "{ \"command\": \"RETURN_TO_AUTOMATIC\", \"operator_id\": \"op-7\" }",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Operator: reset after DEGRADED / FAIL_SAFE (202; 200 noop otherwise)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base}}/api/junctions/{{jid}}/commands",
+          "host": [
+            "{{base}}"
+          ],
+          "path": [
+            "api",
+            "junctions",
+            "{{jid}}",
+            "commands"
+          ],
+          "query": []
+        },
+        "description": "Operator: reset after DEGRADED / FAIL_SAFE (202; 200 noop otherwise)",
+        "body": {
+          "mode": "raw",
+          "raw": "{ \"command\": \"RESET\", \"operator_id\": \"op-7\" }",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Simulated controller: MANUAL = nobody answers; you send ACK/NACK/OFFLINE below",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base}}/api/junctions/{{jid}}/controller-sim",
+          "host": [
+            "{{base}}"
+          ],
+          "path": [
+            "api",
+            "junctions",
+            "{{jid}}",
+            "controller-sim"
+          ],
+          "query": []
+        },
+        "description": "Simulated controller: MANUAL = nobody answers; you send ACK/NACK/OFFLINE below",
+        "body": {
+          "mode": "raw",
+          "raw": "{ \"mode\": \"MANUAL\" }",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Simulated controller: ACK after 5s (> 3s timeout) -> demonstrates ACK_TIMEOUT -> DEGRADED",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base}}/api/junctions/{{jid}}/controller-sim",
+          "host": [
+            "{{base}}"
+          ],
+          "path": [
+            "api",
+            "junctions",
+            "{{jid}}",
+            "controller-sim"
+          ],
+          "query": []
+        },
+        "description": "Simulated controller: ACK after 5s (> 3s timeout) -> demonstrates ACK_TIMEOUT -> DEGRADED",
+        "body": {
+          "mode": "raw",
+          "raw": "{ \"mode\": \"AUTO_ACK_DELAYED\", \"delay_ms\": 5000 }",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Simulated controller: back to normal (ACK after 200 ms)",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base}}/api/junctions/{{jid}}/controller-sim",
+          "host": [
+            "{{base}}"
+          ],
+          "path": [
+            "api",
+            "junctions",
+            "{{jid}}",
+            "controller-sim"
+          ],
+          "query": []
+        },
+        "description": "Simulated controller: back to normal (ACK after 200 ms)",
+        "body": {
+          "mode": "raw",
+          "raw": "{ \"mode\": \"AUTO_ACK\" }",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Controller reply: ACK the pending command (202 / 409 NO_PENDING_COMMAND / 409 STALE_COMMAND)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base}}/api/controller/ack",
+          "host": [
+            "{{base}}"
+          ],
+          "path": [
+            "api",
+            "controller",
+            "ack"
+          ],
+          "query": []
+        },
+        "description": "Controller reply: ACK the pending command (202 / 409 NO_PENDING_COMMAND / 409 STALE_COMMAND)",
+        "body": {
+          "mode": "raw",
+          "raw": "{ \"junction_id\": \"{{jid}}\", \"result\": \"ACK\" }",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Controller reply: NACK -> DEGRADED (lamps stay as they were; RESET needed)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base}}/api/controller/ack",
+          "host": [
+            "{{base}}"
+          ],
+          "path": [
+            "api",
+            "controller",
+            "ack"
+          ],
+          "query": []
+        },
+        "description": "Controller reply: NACK -> DEGRADED (lamps stay as they were; RESET needed)",
+        "body": {
+          "mode": "raw",
+          "raw": "{ \"junction_id\": \"{{jid}}\", \"result\": \"NACK\", \"reason\": \"lamp fault\" }",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Controller reply: OFFLINE -> FAIL_SAFE (RESET + an ACK needed to leave it)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base}}/api/controller/ack",
+          "host": [
+            "{{base}}"
+          ],
+          "path": [
+            "api",
+            "controller",
+            "ack"
+          ],
+          "query": []
+        },
+        "description": "Controller reply: OFFLINE -> FAIL_SAFE (RESET + an ACK needed to leave it)",
+        "body": {
+          "mode": "raw",
+          "raw": "{ \"junction_id\": \"{{jid}}\", \"result\": \"OFFLINE\", \"reason\": \"cable cut\" }",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Delayed ACK, in time: 202 \"scheduled\" at once, the ACK arrives 1s later (< 3s ack timeout).",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base}}/api/controller/ack",
+          "host": [
+            "{{base}}"
+          ],
+          "path": [
+            "api",
+            "controller",
+            "ack"
+          ],
+          "query": []
+        },
+        "description": "Delayed ACK, in time: 202 \"scheduled\" at once, the ACK arrives 1s later (< 3s ack timeout).\nBound NOW to the pending command. Use with the simulator on MANUAL so a command is waiting.",
+        "body": {
+          "mode": "raw",
+          "raw": "{ \"junction_id\": \"{{jid}}\", \"result\": \"ACK\", \"delay_ms\": 1000 }",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Delayed ACK, too late: 5s > 3s timeout -> DEGRADED (ACK_TIMEOUT) first, then the late ACK is",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base}}/api/controller/ack",
+          "host": [
+            "{{base}}"
+          ],
+          "path": [
+            "api",
+            "controller",
+            "ack"
+          ],
+          "query": []
+        },
+        "description": "Delayed ACK, too late: 5s > 3s timeout -> DEGRADED (ACK_TIMEOUT) first, then the late ACK is\naudited as STALE_ACK and confirms nothing (filter the history by STALE_ACK to see it)",
+        "body": {
+          "mode": "raw",
+          "raw": "{ \"junction_id\": \"{{jid}}\", \"result\": \"ACK\", \"delay_ms\": 5000 }",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Audit history: newest first. Filters: event_type, direction, mode, from, to. Paging: next_cursor -> cursor",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base}}/api/junctions/{{jid}}/history?limit=20",
+          "host": [
+            "{{base}}"
+          ],
+          "path": [
+            "api",
+            "junctions",
+            "{{jid}}",
+            "history"
+          ],
+          "query": [
+            {
+              "key": "limit",
+              "value": "20"
+            }
+          ]
+        },
+        "description": "Audit history: newest first. Filters: event_type, direction, mode, from, to. Paging: next_cursor -> cursor"
+      }
+    },
+    {
+      "name": "Audit history: only transitions, second page",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base}}/api/junctions/{{jid}}/history?event_type=TRANSITION_STARTED&limit=5&cursor=100",
+          "host": [
+            "{{base}}"
+          ],
+          "path": [
+            "api",
+            "junctions",
+            "{{jid}}",
+            "history"
+          ],
+          "query": [
+            {
+              "key": "event_type",
+              "value": "TRANSITION_STARTED"
+            },
+            {
+              "key": "limit",
+              "value": "5"
+            },
+            {
+              "key": "cursor",
+              "value": "100"
+            }
+          ]
+        },
+        "description": "Audit history: only transitions, second page"
+      }
+    },
+    {
+      "name": "Live stream (Server-Sent Events): snapshot, then state + audit events, keepalive every 15s",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "text/event-stream"
+          }
+        ],
+        "url": {
+          "raw": "{{base}}/api/junctions/{{jid}}/stream",
+          "host": [
+            "{{base}}"
+          ],
+          "path": [
+            "api",
+            "junctions",
+            "{{jid}}",
+            "stream"
+          ],
+          "query": []
+        },
+        "description": "Live stream (Server-Sent Events): snapshot, then state + audit events, keepalive every 15s"
+      }
+    }
+  ]
+}

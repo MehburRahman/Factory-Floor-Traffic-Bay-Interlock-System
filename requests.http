@@ -1,0 +1,159 @@
+### Factory Floor Traffic & Bay Interlock — API collection
+### Works with the VS Code "REST Client" extension or JetBrains HTTP client.
+### Interactive docs: http://localhost:8000/docs
+@base = http://localhost:8000
+@jid = A
+
+### Health: DB reachable + every junction worker running (200 / 503)
+GET {{base}}/api/health
+
+### List junctions (summary)
+GET {{base}}/api/junctions
+
+### Full state of one junction (desired vs actual, queues, pending command, simulator)
+GET {{base}}/api/junctions/{{jid}}
+
+### Create a junction (201 / 400 invalid config / 409 id exists)
+### Only phase_groups is required; omitted timings use the defaults (yellow 5s, all-red 2s, ...)
+POST {{base}}/api/junctions
+Content-Type: application/json
+
+{
+  "id": "B",
+  "name": "Bay 2 crossing",
+  "config": {
+    "phase_groups": { "MAIN": ["NORTH", "SOUTH"], "SIDE": ["EAST"] },
+    "min_green_s": 15
+  }
+}
+
+### Telemetry: vehicle arrived (202 accepted / 200 duplicate / 202 stale_ignored / 409 EVENT_ID_CONFLICT)
+### Send it twice: the second answer is 200 "duplicate" and nothing changes.
+POST {{base}}/api/telemetry/events
+Content-Type: application/json
+
+{
+  "event_id": "evt-0001",
+  "junction_id": "{{jid}}",
+  "direction": "NORTH",
+  "event_type": "VEHICLE_ARRIVED",
+  "vehicle_id": "FL-12",
+  "vehicle_type": "FORKLIFT",
+  "sequence_no": 1,
+  "timestamp": "2026-12-06T10:00:00Z"
+}
+
+### Telemetry: the same vehicle clears (higher sequence_no)
+POST {{base}}/api/telemetry/events
+Content-Type: application/json
+
+{
+  "event_id": "evt-0002",
+  "junction_id": "{{jid}}",
+  "direction": "NORTH",
+  "event_type": "VEHICLE_CLEARED",
+  "vehicle_id": "FL-12",
+  "vehicle_type": "FORKLIFT",
+  "sequence_no": 2,
+  "timestamp": "2026-12-06T10:00:20Z"
+}
+
+### Telemetry: emergency vehicle -> preemption (EMERGENCY mode, safe sequence still applies)
+POST {{base}}/api/telemetry/events
+Content-Type: application/json
+
+{
+  "event_id": "evt-0003",
+  "junction_id": "{{jid}}",
+  "direction": "EAST",
+  "event_type": "VEHICLE_ARRIVED",
+  "vehicle_id": "AMB-1",
+  "vehicle_type": "EMERGENCY",
+  "sequence_no": 1,
+  "timestamp": "2026-12-06T10:01:00Z"
+}
+
+### Operator: manual green (202 accepted / 202 extended / 200 duplicate / 409 TRANSITION_IN_PROGRESS,
+### EMERGENCY_ACTIVE, SAFE_MODE_ACTIVE, IDEMPOTENCY_KEY_REUSED)
+POST {{base}}/api/junctions/{{jid}}/commands
+Content-Type: application/json
+
+{
+  "command": "MANUAL_GREEN_REQUEST",
+  "direction": "EAST",
+  "operator_id": "op-7",
+  "duration_s": 60,
+  "request_id": "req-0001"
+}
+
+### Operator: back to automatic (202; 200 noop if not in MANUAL)
+POST {{base}}/api/junctions/{{jid}}/commands
+Content-Type: application/json
+
+{ "command": "RETURN_TO_AUTOMATIC", "operator_id": "op-7" }
+
+### Operator: reset after DEGRADED / FAIL_SAFE (202; 200 noop otherwise)
+POST {{base}}/api/junctions/{{jid}}/commands
+Content-Type: application/json
+
+{ "command": "RESET", "operator_id": "op-7" }
+
+### Simulated controller: MANUAL = nobody answers; you send ACK/NACK/OFFLINE below
+PUT {{base}}/api/junctions/{{jid}}/controller-sim
+Content-Type: application/json
+
+{ "mode": "MANUAL" }
+
+### Simulated controller: ACK after 5s (> 3s timeout) -> demonstrates ACK_TIMEOUT -> DEGRADED
+PUT {{base}}/api/junctions/{{jid}}/controller-sim
+Content-Type: application/json
+
+{ "mode": "AUTO_ACK_DELAYED", "delay_ms": 5000 }
+
+### Simulated controller: back to normal (ACK after 200 ms)
+PUT {{base}}/api/junctions/{{jid}}/controller-sim
+Content-Type: application/json
+
+{ "mode": "AUTO_ACK" }
+
+### Controller reply: ACK the pending command (202 / 409 NO_PENDING_COMMAND / 409 STALE_COMMAND)
+POST {{base}}/api/controller/ack
+Content-Type: application/json
+
+{ "junction_id": "{{jid}}", "result": "ACK" }
+
+### Controller reply: NACK -> DEGRADED (lamps stay as they were; RESET needed)
+POST {{base}}/api/controller/ack
+Content-Type: application/json
+
+{ "junction_id": "{{jid}}", "result": "NACK", "reason": "lamp fault" }
+
+### Controller reply: OFFLINE -> FAIL_SAFE (RESET + an ACK needed to leave it)
+POST {{base}}/api/controller/ack
+Content-Type: application/json
+
+{ "junction_id": "{{jid}}", "result": "OFFLINE", "reason": "cable cut" }
+
+### Delayed ACK, in time: 202 "scheduled" at once, the ACK arrives 1s later (< 3s ack timeout).
+### Bound NOW to the pending command. Use with the simulator on MANUAL so a command is waiting.
+POST {{base}}/api/controller/ack
+Content-Type: application/json
+
+{ "junction_id": "{{jid}}", "result": "ACK", "delay_ms": 1000 }
+
+### Delayed ACK, too late: 5s > 3s timeout -> DEGRADED (ACK_TIMEOUT) first, then the late ACK is
+### audited as STALE_ACK and confirms nothing (filter the history by STALE_ACK to see it)
+POST {{base}}/api/controller/ack
+Content-Type: application/json
+
+{ "junction_id": "{{jid}}", "result": "ACK", "delay_ms": 5000 }
+
+### Audit history: newest first. Filters: event_type, direction, mode, from, to. Paging: next_cursor -> cursor
+GET {{base}}/api/junctions/{{jid}}/history?limit=20
+
+### Audit history: only transitions, second page
+GET {{base}}/api/junctions/{{jid}}/history?event_type=TRANSITION_STARTED&limit=5&cursor=100
+
+### Live stream (Server-Sent Events): snapshot, then state + audit events, keepalive every 15s
+GET {{base}}/api/junctions/{{jid}}/stream
+Accept: text/event-stream

@@ -1,0 +1,1531 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Factory Floor Traffic & Bay Interlock",
+    "description": "\nSafety interlock for factory-floor junctions. Operators and sensors express **intent**\n(telemetry, manual green requests); the engine decides, and no endpoint can set a signal colour.\n\n* Every change goes through one mailbox per junction (no races), is checked by `assert_safe`,\n  stored with its audit lines in one transaction, and only then sent to the controller.\n* Errors always look like `{\"error\": {\"code\", \"message\", \"details\"}}`.\n* Live updates: `GET /api/junctions/{id}/stream` (Server-Sent Events).\n",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/junctions": {
+      "get": {
+        "tags": [
+          "junctions"
+        ],
+        "summary": "List junctions with mode + summary",
+        "operationId": "list_junctions_api_junctions_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "type": "array",
+                  "title": "Response List Junctions Api Junctions Get"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input (VALIDATION_ERROR, UNKNOWN_DIRECTION, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "JUNCTION_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Refused by a safety/business rule (code says why)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable; retry with the same idempotency key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "junctions"
+        ],
+        "summary": "Create a junction",
+        "description": "Starts in DEGRADED/STARTUP_SYNC and syncs through ALL_RED before its first green.",
+        "operationId": "create_junction_api_junctions_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JunctionCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Create Junction Api Junctions Post"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input (VALIDATION_ERROR, UNKNOWN_DIRECTION, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "JUNCTION_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Refused by a safety/business rule (code says why)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable; retry with the same idempotency key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/junctions/{junction_id}": {
+      "get": {
+        "tags": [
+          "junctions"
+        ],
+        "summary": "Full current state of one junction",
+        "operationId": "get_junction_api_junctions__junction_id__get",
+        "parameters": [
+          {
+            "name": "junction_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "description": "Junction id, e.g. A",
+              "title": "Junction Id"
+            },
+            "description": "Junction id, e.g. A"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Get Junction Api Junctions  Junction Id  Get"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input (VALIDATION_ERROR, UNKNOWN_DIRECTION, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "JUNCTION_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Refused by a safety/business rule (code says why)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable; retry with the same idempotency key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/junctions/{junction_id}/commands": {
+      "post": {
+        "tags": [
+          "junctions"
+        ],
+        "summary": "Operator command: MANUAL_GREEN_REQUEST, RETURN_TO_AUTOMATIC or RESET",
+        "description": "202 = applied (accepted / extended). 200 = nothing to do (duplicate request_id, or no-op).\n409 = refused, e.g. TRANSITION_IN_PROGRESS, EMERGENCY_ACTIVE, SAFE_MODE_ACTIVE.",
+        "operationId": "command_api_junctions__junction_id__commands_post",
+        "parameters": [
+          {
+            "name": "junction_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "description": "Junction id, e.g. A",
+              "title": "Junction Id"
+            },
+            "description": "Junction id, e.g. A"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ManualGreenIn"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ReturnToAutomaticIn"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ResetIn"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "command",
+                  "mapping": {
+                    "MANUAL_GREEN_REQUEST": "#/components/schemas/ManualGreenIn",
+                    "RETURN_TO_AUTOMATIC": "#/components/schemas/ReturnToAutomaticIn",
+                    "RESET": "#/components/schemas/ResetIn"
+                  }
+                },
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input (VALIDATION_ERROR, UNKNOWN_DIRECTION, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "JUNCTION_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Refused by a safety/business rule (code says why)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable; retry with the same idempotency key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/junctions/{junction_id}/history": {
+      "get": {
+        "tags": [
+          "junctions"
+        ],
+        "summary": "Audit log, newest first, paginated",
+        "operationId": "history_api_junctions__junction_id__history_get",
+        "parameters": [
+          {
+            "name": "junction_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "description": "Junction id, e.g. A",
+              "title": "Junction Id"
+            },
+            "description": "Junction id, e.g. A"
+          },
+          {
+            "name": "event_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "examples": [
+                "TRANSITION_STARTED"
+              ],
+              "title": "Event Type"
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Direction"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Direction"
+            }
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Mode"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Mode"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "next_cursor from the previous page",
+              "title": "Cursor"
+            },
+            "description": "next_cursor from the previous page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input (VALIDATION_ERROR, UNKNOWN_DIRECTION, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "JUNCTION_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Refused by a safety/business rule (code says why)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable; retry with the same idempotency key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/junctions/{junction_id}/controller-sim": {
+      "put": {
+        "tags": [
+          "junctions"
+        ],
+        "summary": "Simulated controller: AUTO_ACK / AUTO_ACK_DELAYED / MANUAL",
+        "operationId": "controller_sim_api_junctions__junction_id__controller_sim_put",
+        "parameters": [
+          {
+            "name": "junction_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "description": "Junction id, e.g. A",
+              "title": "Junction Id"
+            },
+            "description": "Junction id, e.g. A"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ControllerSimIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControllerSimOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input (VALIDATION_ERROR, UNKNOWN_DIRECTION, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "JUNCTION_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Refused by a safety/business rule (code says why)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable; retry with the same idempotency key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/telemetry/events": {
+      "post": {
+        "tags": [
+          "telemetry"
+        ],
+        "summary": "Vehicle ARRIVED / CLEARED",
+        "description": "202 accepted / stale_ignored (older sequence_no for that vehicle, audited).\n200 duplicate (same event_id, same payload). 409 EVENT_ID_CONFLICT (same id, different payload).",
+        "operationId": "post_event_api_telemetry_events_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TelemetryIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelemetryOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input (VALIDATION_ERROR, UNKNOWN_DIRECTION, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "JUNCTION_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Refused by a safety/business rule (code says why)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable; retry with the same idempotency key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/controller/ack": {
+      "post": {
+        "tags": [
+          "controller"
+        ],
+        "summary": "Controller reply: ACK / NACK / OFFLINE (optionally delayed)",
+        "description": "command_id omitted = the currently pending command.\n409 NO_PENDING_COMMAND / STALE_COMMAND when there is nothing to answer \u2014 the late reply is\nstill recorded in the audit log (STALE_ACK / STALE_NACK), as a real PLC's late reply would be.\n\ndelay_ms > 0 simulates a slow controller: 202 {\"status\": \"scheduled\"} at once, the reply arrives\nlater through the junction's mailbox. ACK/NACK are bound to the command pending NOW, so a slow\nreply can never confirm a newer command it never saw.",
+        "operationId": "controller_reply_api_controller_ack_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ControllerReplyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Controller Reply Api Controller Ack Post"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input (VALIDATION_ERROR, UNKNOWN_DIRECTION, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "JUNCTION_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Refused by a safety/business rule (code says why)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable; retry with the same idempotency key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/junctions/{junction_id}/stream": {
+      "get": {
+        "tags": [
+          "stream"
+        ],
+        "summary": "Live updates (text/event-stream)",
+        "operationId": "stream_api_junctions__junction_id__stream_get",
+        "parameters": [
+          {
+            "name": "junction_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "description": "Junction id, e.g. A",
+              "title": "Junction Id"
+            },
+            "description": "Junction id, e.g. A"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "Invalid input (VALIDATION_ERROR, UNKNOWN_DIRECTION, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "JUNCTION_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Refused by a safety/business rule (code says why)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable; retry with the same idempotency key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/health": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "DB reachable and junction workers running",
+        "operationId": "health_api_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response Health Api Health Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CommandOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "state": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "State"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "state"
+        ],
+        "title": "CommandOut"
+      },
+      "ConfigIn": {
+        "properties": {
+          "phase_groups": {
+            "patternProperties": {
+              "^[A-Za-z0-9_-]{1,32}$": {
+                "items": {
+                  "$ref": "#/components/schemas/Direction"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object",
+            "title": "Phase Groups",
+            "examples": [
+              {
+                "EW": [
+                  "EAST",
+                  "WEST"
+                ],
+                "NS": [
+                  "NORTH",
+                  "SOUTH"
+                ]
+              }
+            ]
+          },
+          "yellow_s": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 60.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yellow S",
+            "description": "Minimum 5 (mandatory clearance, rejected as INVALID_CONFIG)"
+          },
+          "all_red_s": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 60.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "All Red S",
+            "description": "Minimum 2 (mandatory clearance, rejected as INVALID_CONFIG)"
+          },
+          "min_green_s": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 3600.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Green S"
+          },
+          "max_green_s": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 3600.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Green S"
+          },
+          "ack_timeout_s": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 60.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ack Timeout S"
+          },
+          "starvation_s": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 3600.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starvation S"
+          },
+          "manual_max_s": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 3600.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manual Max S"
+          },
+          "emergency_max_s": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 3600.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Emergency Max S"
+          },
+          "seq_memory_s": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 86400.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seq Memory S"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "phase_groups"
+        ],
+        "title": "ConfigIn",
+        "description": "Only phase_groups is required; omitted timings take the domain defaults (single source of truth)."
+      },
+      "ControllerReplyIn": {
+        "properties": {
+          "junction_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Junction Id"
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "ACK",
+              "NACK",
+              "OFFLINE"
+            ],
+            "title": "Result"
+          },
+          "command_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Command Id",
+            "description": "Omit = the currently pending command"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Reason",
+            "default": ""
+          },
+          "delay_ms": {
+            "type": "integer",
+            "maximum": 60000.0,
+            "minimum": 0.0,
+            "title": "Delay Ms",
+            "description": "Simulate a SLOW controller: the reply is delivered after delay_ms (non-blocking, answer 202 'scheduled'). It is bound NOW to the command pending now. Longer than the junction's ack_timeout_s -> the junction goes DEGRADED first, and the late reply is audited as STALE_ACK.",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "junction_id",
+          "result"
+        ],
+        "title": "ControllerReplyIn"
+      },
+      "ControllerSimIn": {
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/SimMode"
+          },
+          "delay_ms": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 60000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delay Ms",
+            "description": "Default: 200 (AUTO_ACK), 5000 (DELAYED)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mode"
+        ],
+        "title": "ControllerSimIn"
+      },
+      "ControllerSimOut": {
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/SimMode"
+          },
+          "delay_ms": {
+            "type": "integer",
+            "title": "Delay Ms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mode",
+          "delay_ms"
+        ],
+        "title": "ControllerSimOut"
+      },
+      "Direction": {
+        "type": "string",
+        "enum": [
+          "NORTH",
+          "SOUTH",
+          "EAST",
+          "WEST"
+        ],
+        "title": "Direction"
+      },
+      "ErrorBody": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "details": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Details",
+            "default": {}
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ErrorBody"
+      },
+      "ErrorOut": {
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorBody"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "title": "ErrorOut"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HistoryOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor",
+            "description": "Pass as ?cursor= for the next (older) page"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "HistoryOut"
+      },
+      "JunctionCreate": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Id",
+            "examples": [
+              "B"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "examples": [
+              "Bay 2 crossing"
+            ]
+          },
+          "config": {
+            "$ref": "#/components/schemas/ConfigIn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "config"
+        ],
+        "title": "JunctionCreate"
+      },
+      "ManualGreenIn": {
+        "properties": {
+          "command": {
+            "type": "string",
+            "const": "MANUAL_GREEN_REQUEST",
+            "title": "Command"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/Direction"
+          },
+          "operator_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Operator Id"
+          },
+          "duration_s": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration S",
+            "examples": [
+              60
+            ]
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id",
+            "description": "Idempotency key: the same request again -> 200 duplicate"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "command",
+          "direction",
+          "operator_id"
+        ],
+        "title": "ManualGreenIn"
+      },
+      "Mode": {
+        "type": "string",
+        "enum": [
+          "AUTOMATIC",
+          "MANUAL",
+          "EMERGENCY",
+          "DEGRADED",
+          "FAIL_SAFE"
+        ],
+        "title": "Mode"
+      },
+      "ResetIn": {
+        "properties": {
+          "command": {
+            "type": "string",
+            "const": "RESET",
+            "title": "Command"
+          },
+          "operator_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Operator Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "command",
+          "operator_id"
+        ],
+        "title": "ResetIn"
+      },
+      "ReturnToAutomaticIn": {
+        "properties": {
+          "command": {
+            "type": "string",
+            "const": "RETURN_TO_AUTOMATIC",
+            "title": "Command"
+          },
+          "operator_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Operator Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "command",
+          "operator_id"
+        ],
+        "title": "ReturnToAutomaticIn"
+      },
+      "SimMode": {
+        "type": "string",
+        "enum": [
+          "AUTO_ACK",
+          "AUTO_ACK_DELAYED",
+          "MANUAL"
+        ],
+        "title": "SimMode"
+      },
+      "TelemetryIn": {
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Event Id",
+            "examples": [
+              "c2f1b7e0-5d1c-4d7a-9a51-0e9c1f0b7a11"
+            ]
+          },
+          "junction_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Junction Id",
+            "examples": [
+              "A"
+            ]
+          },
+          "direction": {
+            "$ref": "#/components/schemas/Direction"
+          },
+          "event_type": {
+            "$ref": "#/components/schemas/TelemetryType"
+          },
+          "vehicle_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Vehicle Id",
+            "examples": [
+              "FL-12"
+            ]
+          },
+          "vehicle_type": {
+            "$ref": "#/components/schemas/VehicleType"
+          },
+          "sequence_no": {
+            "type": "integer",
+            "maximum": 9007199254740992.0,
+            "minimum": 0.0,
+            "title": "Sequence No",
+            "examples": [
+              41
+            ]
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Timestamp",
+            "examples": [
+              "2026-12-06T10:00:00Z"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "event_id",
+          "junction_id",
+          "direction",
+          "event_type",
+          "vehicle_id",
+          "vehicle_type",
+          "sequence_no",
+          "timestamp"
+        ],
+        "title": "TelemetryIn"
+      },
+      "TelemetryOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "accepted",
+              "duplicate",
+              "stale_ignored",
+              "fail_safe"
+            ],
+            "title": "Status"
+          },
+          "queue_sizes": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Queue Sizes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "queue_sizes"
+        ],
+        "title": "TelemetryOut"
+      },
+      "TelemetryType": {
+        "type": "string",
+        "enum": [
+          "VEHICLE_ARRIVED",
+          "VEHICLE_CLEARED"
+        ],
+        "title": "TelemetryType"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "VehicleType": {
+        "type": "string",
+        "enum": [
+          "EMERGENCY",
+          "TRUCK",
+          "FORKLIFT",
+          "EMPLOYEE_VEHICLE"
+        ],
+        "title": "VehicleType"
+      }
+    }
+  }
+}
